@@ -2,20 +2,22 @@ services:
   mysql:
     image: mysql:8.0
     container_name: mysql
-    restart: unless-stopped #Reinicia o container automaticamente, a não ser que você mesmo o pare(always, no, on-failure)
+    restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD} #referenciando o .env
-      MYSQL_DATABASE: ${DB_DATABASE} 
+      MYSQL_ROOT_PASSWORD: §{MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_DATABASE}
       MYSQL_USER: ${DB_USER}
-      MYSQL_PASSWORD: ${JWT_SECRET}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
     ports:
-      - "3306:3306" #PORTA_DO_HOST : PORTA_DO_CONTAINER
+      - "3306:3306"
     volumes:
-      - mysql_data:/var/lib/mysql #Onde salvar os dados quando o container para (armazenamento persistente)
-    command: --default-authentication-plugin=mysql_native_password #Conexão antiga de segurança para conseguir conectar com Node etc..
-    healthcheck:  #Verifica no terminal (CMD) a cada 10s se o MySQL setá respondendo com: mysqladmin ping -h localhost
-
+      - mysql_data:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
       timeout: 5s
-      restrie: 5
+      retries: 5
+volumes:
+  mysql_data:

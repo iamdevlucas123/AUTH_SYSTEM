@@ -1,1 +1,0 @@
-- Em vez de guardar as informações do token no localstorage, guardar via cookies (????)
