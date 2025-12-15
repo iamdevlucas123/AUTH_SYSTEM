@@ -2,11 +2,10 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
+import cookieParser from "cookie-parser";
 import dotenv from "dotenv";
 
-import pool from "../config/db.js";
 import authRoutes from "./routes/auth_routes.js";
-import usersRoutes from "./routes/users_routes.js";
 import errorHandler from "./middlewares/error_middleware.js";
 
 dotenv.config();
@@ -14,19 +13,19 @@ dotenv.config();
 const app = express();
 
 app.use(express.json());
-app.use(cors()); // permissão de qualquer domínio pode acessar a API pública 
-app.use(helmet()); //conjunto de middlewares de segurança para Express que ajusta cabeçalhos HTTP
-app.use(morgan("dev")); //mostram logs no terminal
+app.use(cors());
+app.use(helmet());
+app.use(morgan("dev"));
+app.use(cookieParser());
 
 app.use("/api/auth", authRoutes);
-app.use("/api/users", usersRoutes);
 
-app.use(errorHandler); //Tratamento de erros global passado pelo next()
+app.use(errorHandler);
 
-const PORT = process.env.PORT;
+const PORT = process.env.PORT || 3001;
 
 app.listen(PORT, () => {
-    console.log(`API rodando em localhost:{PORT}`);
+  console.log(`API rodando em localhost:${PORT}`);
 });
 
 export default app;

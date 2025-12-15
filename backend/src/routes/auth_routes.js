@@ -1,9 +1,6 @@
 import { Router } from "express";
 import pool from "../../config/db.js";
-import {
-  hashPassword,
-  comparePassword,
-} from "../utils/password.utils.js";
+import { hashPassword, comparePassword } from "../utils/password.utils.js";
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -13,13 +10,20 @@ import {
 
 const router = Router();
 
+const isProd = process.env.NODE_ENV === "production"; //mudar NODE_ENV para "production" quando for fazer o deploy
+const refreshCookieOptions = {
+  httpOnly: true, //Cookie não pode ser acessado por JavaScript (ataques XSS)
+  secure: isProd, //quando true envia coockies via HTTPS
+  sameSite: "lax", //Controla quando o cookie é enviado em requisições cross-site
+  path: "/api/auth/refresh", //O cookie só será enviado quando a requisição for para: api/auth/refresh
+  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 dias - Mesmo tempo que vai existir no
+};
+
 router.post("/register", async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
     if (!name || !email || !password) {
-      return res
-        .status(400)
-        .json({ message: "Name, email and password are required" });
+      return res.status(400).json({ message: "Campos não preenchidos" });
     }
 
     const [existing] = await pool.query(
@@ -27,7 +31,7 @@ router.post("/register", async (req, res, next) => {
       [email]
     );
     if (existing.length) {
-      return res.status(409).json({ message: "Email already registered" });
+      return res.status(409).json({ message: "Esse email já esta registrado" });
     }
 
     const passwordHash = await hashPassword(password);
@@ -37,14 +41,8 @@ router.post("/register", async (req, res, next) => {
     );
 
     const user = { id: result.insertId, name, email };
-    const accessToken = generateAccessToken({
-      userId: user.id,
-      email: user.email,
-    });
-    const refreshToken = generateRefreshToken({
-      userId: user.id,
-      email: user.email,
-    });
+    const accessToken = generateAccessToken({ userId: user.id, email: user.email });
+    const refreshToken = generateRefreshToken({ userId: user.id, email: user.email });
     const expiresAt = getExpirationDate(refreshToken);
 
     await pool.query(
@@ -52,7 +50,8 @@ router.post("/register", async (req, res, next) => {
       [user.id, refreshToken, expiresAt]
     );
 
-    res.status(201).json({ user, accessToken, refreshToken });
+    res.cookie("refreshToken", refreshToken, refreshCookieOptions);
+    res.status(201).json({ user, accessToken });
   } catch (err) {
     next(err);
   }
@@ -62,7 +61,7 @@ router.post("/login", async (req, res, next) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
-      return res.status(400).json({ message: "Email and password are required" });
+      return res.status(400).json({ message: "Preencha o email e a senha" });
     }
 
     const [rows] = await pool.query(
@@ -71,23 +70,17 @@ router.post("/login", async (req, res, next) => {
     );
 
     if (!rows.length) {
-      return res.status(401).json({ message: "Invalid credentials" });
+      return res.status(401).json({ message: "Credenciais inválidas" });
     }
 
     const user = rows[0];
     const passwordMatch = await comparePassword(password, user.password_hash);
     if (!passwordMatch) {
-      return res.status(401).json({ message: "Invalid credentials" });
+      return res.status(401).json({ message: "Credenciais inválidas" });
     }
 
-    const accessToken = generateAccessToken({
-      userId: user.id,
-      email: user.email,
-    });
-    const refreshToken = generateRefreshToken({
-      userId: user.id,
-      email: user.email,
-    });
+    const accessToken = generateAccessToken({ userId: user.id, email: user.email });
+    const refreshToken = generateRefreshToken({ userId: user.id, email: user.email });
     const expiresAt = getExpirationDate(refreshToken);
 
     await pool.query(
@@ -95,11 +88,8 @@ router.post("/login", async (req, res, next) => {
       [user.id, refreshToken, expiresAt]
     );
 
-    res.json({
-      user: { id: user.id, name: user.name, email: user.email },
-      accessToken,
-      refreshToken,
-    });
+    res.cookie("refreshToken", refreshToken, refreshCookieOptions);
+    res.json({ user: { id: user.id, name: user.name, email: user.email }, accessToken });
   } catch (err) {
     next(err);
   }
@@ -107,16 +97,16 @@ router.post("/login", async (req, res, next) => {
 
 router.post("/refresh", async (req, res, next) => {
   try {
-    const { refreshToken } = req.body;
+    const refreshToken = req.cookies?.refreshToken;
     if (!refreshToken) {
-      return res.status(400).json({ message: "Refresh token is required" });
+      return res.status(400).json({ message: "Não possui refresh token" });
     }
 
     let payload;
     try {
       payload = verifyRefreshToken(refreshToken);
     } catch (err) {
-      return res.status(401).json({ message: "Invalid refresh token" });
+      return res.status(401).json({ message: "Refresh token inválido" });
     }
 
     const [rows] = await pool.query(
@@ -125,10 +115,9 @@ router.post("/refresh", async (req, res, next) => {
     );
 
     if (!rows.length) {
-      return res.status(401).json({ message: "Refresh token not found or revoked" });
+      return res.status(401).json({ message: "Refresh token não encontrado ou revogado" });
     }
 
-    // rotate refresh token
     await pool.query(
       "UPDATE refresh_tokens SET revoked_at = NOW() WHERE token = ?",
       [refreshToken]
@@ -144,7 +133,8 @@ router.post("/refresh", async (req, res, next) => {
       [user.id, newRefresh, newExpiresAt]
     );
 
-    res.json({ accessToken: newAccess, refreshToken: newRefresh });
+    res.cookie("refreshToken", newRefresh, refreshCookieOptions);
+    res.json({ accessToken: newAccess });
   } catch (err) {
     next(err);
   }
@@ -152,15 +142,17 @@ router.post("/refresh", async (req, res, next) => {
 
 router.post("/logout", async (req, res, next) => {
   try {
-    const { refreshToken } = req.body;
+    const refreshToken = req.cookies?.refreshToken;
     if (!refreshToken) {
-      return res.status(400).json({ message: "Refresh token is required" });
+      return res.status(400).json({ message: "Refresh token é obrigatório" });
     }
 
     await pool.query(
       "UPDATE refresh_tokens SET revoked_at = NOW() WHERE token = ?",
       [refreshToken]
     );
+
+    res.clearCookie("refreshToken", { path: refreshCookieOptions.path });
     res.status(204).send();
   } catch (err) {
     next(err);
