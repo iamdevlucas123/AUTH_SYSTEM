@@ -10,20 +10,20 @@ import {
 
 const router = Router();
 
-const isProd = process.env.NODE_ENV === "production"; //mudar NODE_ENV para "production" quando for fazer o deploy
+const isProd = process.env.NODE_ENV === "production";
 const refreshCookieOptions = {
-  httpOnly: true, //Cookie não pode ser acessado por JavaScript (ataques XSS)
-  secure: isProd, //quando true envia coockies via HTTPS
-  sameSite: "lax", //Controla quando o cookie é enviado em requisições cross-site
-  path: "/api/auth/refresh", //O cookie só será enviado quando a requisição for para: api/auth/refresh
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 dias - Mesmo tempo que vai existir no
+  httpOnly: true,
+  secure: isProd,
+  sameSite: "lax",
+  path: "/api/auth",
+  maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
 router.post("/register", async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
     if (!name || !email || !password) {
-      return res.status(400).json({ message: "Campos não preenchidos" });
+      return res.status(400).json({ message: "Campos nao preenchidos" });
     }
 
     const [existing] = await pool.query(
@@ -31,7 +31,7 @@ router.post("/register", async (req, res, next) => {
       [email]
     );
     if (existing.length) {
-      return res.status(409).json({ message: "Esse email já esta registrado" });
+      return res.status(409).json({ message: "Esse email ja esta registrado" });
     }
 
     const passwordHash = await hashPassword(password);
@@ -70,13 +70,13 @@ router.post("/login", async (req, res, next) => {
     );
 
     if (!rows.length) {
-      return res.status(401).json({ message: "Credenciais inválidas" });
+      return res.status(401).json({ message: "Credenciais invalidas" });
     }
 
     const user = rows[0];
     const passwordMatch = await comparePassword(password, user.password_hash);
     if (!passwordMatch) {
-      return res.status(401).json({ message: "Credenciais inválidas" });
+      return res.status(401).json({ message: "Credenciais invalidas" });
     }
 
     const accessToken = generateAccessToken({ userId: user.id, email: user.email });
@@ -99,14 +99,14 @@ router.post("/refresh", async (req, res, next) => {
   try {
     const refreshToken = req.cookies?.refreshToken;
     if (!refreshToken) {
-      return res.status(400).json({ message: "Não possui refresh token" });
+      return res.status(400).json({ message: "Nao possui refresh token" });
     }
 
     let payload;
     try {
       payload = verifyRefreshToken(refreshToken);
     } catch (err) {
-      return res.status(401).json({ message: "Refresh token inválido" });
+      return res.status(401).json({ message: "Refresh token invalido" });
     }
 
     const [rows] = await pool.query(
@@ -115,7 +115,7 @@ router.post("/refresh", async (req, res, next) => {
     );
 
     if (!rows.length) {
-      return res.status(401).json({ message: "Refresh token não encontrado ou revogado" });
+      return res.status(401).json({ message: "Refresh token nao encontrado ou revogado" });
     }
 
     await pool.query(
@@ -144,7 +144,7 @@ router.post("/logout", async (req, res, next) => {
   try {
     const refreshToken = req.cookies?.refreshToken;
     if (!refreshToken) {
-      return res.status(400).json({ message: "Refresh token é obrigatório" });
+      return res.status(400).json({ message: "Refresh token obrigatorio" });
     }
 
     await pool.query(
