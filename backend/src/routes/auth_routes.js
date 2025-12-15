@@ -46,7 +46,7 @@ router.post("/register", async (req, res, next) => {
     const expiresAt = getExpirationDate(refreshToken);
 
     await pool.query(
-      "INSERT INTO refresh_tokens (user_id, token, expires_at, revoked_at) VALUES (?, ?, ?, NULL)",
+      "INSERT INTO refresh_tokens (user_id, token, expires_at, revoked) VALUES (?, ?, ?, 0)",
       [user.id, refreshToken, expiresAt]
     );
 
@@ -84,7 +84,7 @@ router.post("/login", async (req, res, next) => {
     const expiresAt = getExpirationDate(refreshToken);
 
     await pool.query(
-      "INSERT INTO refresh_tokens (user_id, token, expires_at, revoked_at) VALUES (?, ?, ?, NULL)",
+      "INSERT INTO refresh_tokens (user_id, token, expires_at, revoked) VALUES (?, ?, ?, 0)",
       [user.id, refreshToken, expiresAt]
     );
 
@@ -110,7 +110,7 @@ router.post("/refresh", async (req, res, next) => {
     }
 
     const [rows] = await pool.query(
-      "SELECT id FROM refresh_tokens WHERE token = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > NOW() LIMIT 1",
+      "SELECT id FROM refresh_tokens WHERE token = ? AND user_id = ? AND revoked = 0 AND expires_at > NOW() LIMIT 1",
       [refreshToken, payload.userId]
     );
 
@@ -119,7 +119,7 @@ router.post("/refresh", async (req, res, next) => {
     }
 
     await pool.query(
-      "UPDATE refresh_tokens SET revoked_at = NOW() WHERE token = ?",
+      "UPDATE refresh_tokens SET revoked = 1 WHERE token = ?",
       [refreshToken]
     );
 
@@ -129,7 +129,7 @@ router.post("/refresh", async (req, res, next) => {
     const newExpiresAt = getExpirationDate(newRefresh);
 
     await pool.query(
-      "INSERT INTO refresh_tokens (user_id, token, expires_at, revoked_at) VALUES (?, ?, ?, NULL)",
+      "INSERT INTO refresh_tokens (user_id, token, expires_at, revoked) VALUES (?, ?, ?, 0)",
       [user.id, newRefresh, newExpiresAt]
     );
 
@@ -148,7 +148,7 @@ router.post("/logout", async (req, res, next) => {
     }
 
     await pool.query(
-      "UPDATE refresh_tokens SET revoked_at = NOW() WHERE token = ?",
+      "UPDATE refresh_tokens SET revoked = 1 WHERE token = ?",
       [refreshToken]
     );
 

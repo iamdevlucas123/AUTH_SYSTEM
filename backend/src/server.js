@@ -12,8 +12,13 @@ dotenv.config();
 
 const app = express();
 
+const corsOptions = {
+  origin: true, // refletir a origem da requisição (inclui file:// como null)
+  credentials: true,
+};
+
 app.use(express.json());
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(helmet());
 app.use(morgan("dev"));
 app.use(cookieParser());
