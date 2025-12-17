@@ -43,7 +43,7 @@ SET @fk_exists := (
 SET @fk_sql := IF(
   @fk_exists = 0,
   'ALTER TABLE `refresh_tokens` ADD CONSTRAINT `fk_refresh_tokens_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE',
-  'SELECT 1'
+  'DO 1'
 );
 
 PREPARE fk_stmt FROM @fk_sql;
@@ -75,7 +75,7 @@ SET @fk_exists := (
 SET @fk_sql := IF(
   @fk_exists = 0,
   'ALTER TABLE `oauth_accounts` ADD CONSTRAINT `fk_oauth_accounts_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE',
-  'SELECT 1'
+  'DO 1'
 );
 
 PREPARE fk_stmt FROM @fk_sql;
@@ -84,3 +84,4 @@ DEALLOCATE PREPARE fk_stmt;
 
 -- Optional: prune old revoked/expired tokens via scheduled job
 -- DELETE FROM refresh_tokens WHERE revoked = 1 OR expires_at < NOW();
+
