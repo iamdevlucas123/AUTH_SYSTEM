@@ -2,6 +2,7 @@ import { Router } from "express";
 import crypto from "crypto";
 import pool from "../../config/db.js";
 import { hashPassword, comparePassword } from "../utils/password.utils.js";
+import { hashRefreshToken, issueTokensAndSetCookie } from "../utils/auth_tokens.js";
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -11,6 +12,7 @@ import {
 import { authLimiter } from "../middlewares/rate_limit_middleware.js";
 import authMiddleware from "../middlewares/auth_middleware.js";
 import { registerValidator, loginValidator } from "../validators/authValidators.js";
+import createOauthRouter from "./oauth_routes.js";
 
 const router = Router();
 
@@ -23,9 +25,7 @@ const refreshCookieOptions = {
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
-function hashRefreshToken(token) {
-  return crypto.createHash("sha256").update(token).digest("hex");
-}
+router.use("/oauth", createOauthRouter(refreshCookieOptions));
 
 router.post("/register", authLimiter, registerValidator, async (req, res, next) => {
   try {
@@ -49,24 +49,11 @@ router.post("/register", authLimiter, registerValidator, async (req, res, next) 
     );
 
     const user = { id: result.insertId, name, email };
-    const accessToken = generateAccessToken({ userId: user.id, email: user.email });
-    const sessionId = crypto.randomUUID();
-    const refreshJti = crypto.randomUUID();
-    const refreshToken = generateRefreshToken({
-      userId: user.id,
-      email: user.email,
-      sid: sessionId,
-      jti: refreshJti,
-    });
-    const expiresAt = getExpirationDate(refreshToken);
-    const refreshTokenHash = hashRefreshToken(refreshToken);
-
-    await pool.query(
-      "INSERT INTO refresh_tokens (user_id, session_id, jti, token_hash, expires_at, revoked) VALUES (?, ?, ?, ?, ?, 0)",
-      [user.id, sessionId, refreshJti, refreshTokenHash, expiresAt]
+    const accessToken = await issueTokensAndSetCookie(
+      { userId: user.id, email: user.email },
+      res,
+      refreshCookieOptions
     );
-
-    res.cookie("refreshToken", refreshToken, refreshCookieOptions);
     res.status(201).json({ user, accessToken });
   } catch (err) {
     next(err);
@@ -95,24 +82,11 @@ router.post("/login", authLimiter, loginValidator, async (req, res, next) => {
       return res.status(401).json({ message: "Credenciais invalidas" });
     }
 
-    const accessToken = generateAccessToken({ userId: user.id, email: user.email });
-    const sessionId = crypto.randomUUID();
-    const refreshJti = crypto.randomUUID();
-    const refreshToken = generateRefreshToken({
-      userId: user.id,
-      email: user.email,
-      sid: sessionId,
-      jti: refreshJti,
-    });
-    const expiresAt = getExpirationDate(refreshToken);
-    const refreshTokenHash = hashRefreshToken(refreshToken);
-
-    await pool.query(
-      "INSERT INTO refresh_tokens (user_id, session_id, jti, token_hash, expires_at, revoked) VALUES (?, ?, ?, ?, ?, 0)",
-      [user.id, sessionId, refreshJti, refreshTokenHash, expiresAt]
+    const accessToken = await issueTokensAndSetCookie(
+      { userId: user.id, email: user.email },
+      res,
+      refreshCookieOptions
     );
-
-    res.cookie("refreshToken", refreshToken, refreshCookieOptions);
     res.json({ user: { id: user.id, name: user.name, email: user.email }, accessToken });
   } catch (err) {
     next(err);

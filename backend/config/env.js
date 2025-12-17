@@ -30,6 +30,8 @@ export function getEnvConfig() {
   const isProd = nodeEnv === "production";
 
   const dbPort = readOptionalInt("DB_PORT", 3306);
+  const port = readOptionalInt("PORT", 3001);
+  const publicBaseUrl = readOptional("PUBLIC_BASE_URL", `http://localhost:${port}`);
 
   const corsOriginsRaw = readOptional("CORS_ORIGINS", "");
   const corsOrigins = corsOriginsRaw
@@ -41,10 +43,23 @@ export function getEnvConfig() {
     throw new Error("CORS_ORIGINS must be set in production");
   }
 
+  const oauthStateSecret = process.env.OAUTH_STATE_SECRET;
+  const googleClientId = process.env.GOOGLE_CLIENT_ID;
+  const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const facebookClientId = process.env.FACEBOOK_CLIENT_ID;
+  const facebookClientSecret = process.env.FACEBOOK_CLIENT_SECRET;
+
+  const anyOauthEnabled =
+    (!!googleClientId && !!googleClientSecret) || (!!facebookClientId && !!facebookClientSecret);
+  if (anyOauthEnabled && !oauthStateSecret) {
+    throw new Error("OAUTH_STATE_SECRET must be set when OAuth is enabled");
+  }
+
   return {
     nodeEnv,
     isProd,
-    port: readOptionalInt("PORT", 3001),
+    port,
+    publicBaseUrl,
     cors: {
       origins: corsOrigins,
     },
@@ -61,10 +76,24 @@ export function getEnvConfig() {
       accessExpiresIn: readOptional("JWT_ACCESS_EXPIRES_IN", "15m"),
       refreshExpiresIn: readOptional("JWT_REFRESH_EXPIRES_IN", "7d"),
     },
+    oauth: {
+      stateSecret: oauthStateSecret,
+      google: {
+        enabled: !!googleClientId && !!googleClientSecret,
+        clientId: googleClientId,
+        clientSecret: googleClientSecret,
+        redirectUri: `${publicBaseUrl}/api/auth/oauth/google/callback`,
+      },
+      facebook: {
+        enabled: !!facebookClientId && !!facebookClientSecret,
+        clientId: facebookClientId,
+        clientSecret: facebookClientSecret,
+        redirectUri: `${publicBaseUrl}/api/auth/oauth/facebook/callback`,
+      },
+    },
   };
 }
 
 export function validateEnv() {
   getEnvConfig();
 }
-
