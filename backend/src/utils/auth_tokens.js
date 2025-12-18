@@ -1,21 +1,14 @@
 import crypto from "crypto";
 import pool from "../../config/db.js";
-import {
-  generateAccessToken,
-  generateRefreshToken,
-  getExpirationDate,
-} from "./jwt.utils.js";
+import { generateAccessToken, generateRefreshToken, getExpirationDate } from "./jwt.utils.js";
 
 export function hashRefreshToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
-export async function issueTokensAndSetCookie(
-  { userId, email },
-  res,
-  refreshCookieOptions
-) {
+export async function issueTokensAndSetCookie({ userId, email }, res, refreshCookieOptions) {
   const accessToken = generateAccessToken({ userId, email });
+
   const sessionId = crypto.randomUUID();
   const refreshJti = crypto.randomUUID();
   const refreshToken = generateRefreshToken({ userId, email, sid: sessionId, jti: refreshJti });

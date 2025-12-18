@@ -14,16 +14,5 @@ const pool = mysql.createPool({
   queueLimit: 0,
 });
 
-export async function testConnection() {
-  try {
-    const connection = await pool.getConnection();
-    console.log("MySQL conectado com sucesso");
-    connection.release();
-  } catch (err) {
-    console.error("Erro ao conectar ao MySQL:", err.message);
-  }
-}
-
-testConnection();
-
 export default pool;
+

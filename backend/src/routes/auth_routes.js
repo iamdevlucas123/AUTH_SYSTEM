@@ -12,7 +12,6 @@ import {
 import { authLimiter } from "../middlewares/rate_limit_middleware.js";
 import authMiddleware from "../middlewares/auth_middleware.js";
 import { registerValidator, loginValidator } from "../validators/authValidators.js";
-import createOauthRouter from "./oauth_routes.js";
 
 const router = Router();
 
@@ -25,21 +24,17 @@ const refreshCookieOptions = {
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
-router.use("/oauth", createOauthRouter(refreshCookieOptions));
+router.get("/health", (req, res) => {
+  res.json({ status: "ok" });
+});
 
 router.post("/register", authLimiter, registerValidator, async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: "Campos nao preenchidos" });
-    }
 
-    const [existing] = await pool.query(
-      "SELECT id FROM users WHERE email = ? LIMIT 1",
-      [email]
-    );
+    const [existing] = await pool.query("SELECT id FROM users WHERE email = ? LIMIT 1", [email]);
     if (existing.length) {
-      return res.status(409).json({ message: "Esse email ja esta registrado" });
+      return res.status(409).json({ message: "Email already registered" });
     }
 
     const passwordHash = await hashPassword(password);
@@ -54,32 +49,28 @@ router.post("/register", authLimiter, registerValidator, async (req, res, next) 
       res,
       refreshCookieOptions
     );
-    res.status(201).json({ user, accessToken });
+    return res.status(201).json({ user, accessToken });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
 router.post("/login", authLimiter, loginValidator, async (req, res, next) => {
   try {
     const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ message: "Preencha o email e a senha" });
-    }
 
     const [rows] = await pool.query(
       "SELECT id, name, email, password_hash FROM users WHERE email = ? LIMIT 1",
       [email]
     );
-
     if (!rows.length) {
-      return res.status(401).json({ message: "Credenciais invalidas" });
+      return res.status(401).json({ message: "Invalid credentials" });
     }
 
     const user = rows[0];
-    const passwordMatch = await comparePassword(password, user.password_hash);
-    if (!passwordMatch) {
-      return res.status(401).json({ message: "Credenciais invalidas" });
+    const ok = await comparePassword(password, user.password_hash);
+    if (!ok) {
+      return res.status(401).json({ message: "Invalid credentials" });
     }
 
     const accessToken = await issueTokensAndSetCookie(
@@ -87,30 +78,28 @@ router.post("/login", authLimiter, loginValidator, async (req, res, next) => {
       res,
       refreshCookieOptions
     );
-    res.json({ user: { id: user.id, name: user.name, email: user.email }, accessToken });
+    return res.json({ user: { id: user.id, name: user.name, email: user.email }, accessToken });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
 router.post("/refresh", authLimiter, async (req, res, next) => {
   const refreshToken = req.cookies?.refreshToken;
-  if (!refreshToken) {
-    return res.status(400).json({ message: "Nao possui refresh token" });
-  }
+  if (!refreshToken) return res.status(400).json({ message: "Missing refresh token" });
 
   let payload;
   try {
     payload = verifyRefreshToken(refreshToken);
-  } catch (err) {
-    return res.status(401).json({ message: "Refresh token invalido" });
+  } catch (_) {
+    return res.status(401).json({ message: "Invalid refresh token" });
   }
 
   const userId = payload?.userId;
   const sessionId = payload?.sid;
   const jti = payload?.jti;
   if (!userId || !sessionId || !jti) {
-    return res.status(401).json({ message: "Refresh token invalido" });
+    return res.status(401).json({ message: "Invalid refresh token" });
   }
 
   const refreshTokenHash = hashRefreshToken(refreshToken);
@@ -124,14 +113,12 @@ router.post("/refresh", authLimiter, async (req, res, next) => {
       "SELECT id FROM refresh_tokens WHERE token_hash = ? AND user_id = ? AND session_id = ? AND jti = ? AND revoked = 0 AND expires_at > NOW() LIMIT 1",
       [refreshTokenHash, userId, sessionId, jti]
     );
-
     if (!rows.length) {
       await connection.rollback();
-      return res.status(401).json({ message: "Refresh token nao encontrado ou revogado" });
+      return res.status(401).json({ message: "Refresh token revoked or not found" });
     }
 
     const tokenRowId = rows[0].id;
-
     const newJti = crypto.randomUUID();
     const newRefreshToken = generateRefreshToken({
       userId,
@@ -146,7 +133,6 @@ router.post("/refresh", authLimiter, async (req, res, next) => {
       "UPDATE refresh_tokens SET revoked = 1, revoked_at = NOW(), replaced_by_jti = ? WHERE id = ?",
       [newJti, tokenRowId]
     );
-
     await connection.query(
       "INSERT INTO refresh_tokens (user_id, session_id, jti, token_hash, expires_at, revoked) VALUES (?, ?, ?, ?, ?, 0)",
       [userId, sessionId, newJti, newRefreshTokenHash, newExpiresAt]
@@ -154,15 +140,15 @@ router.post("/refresh", authLimiter, async (req, res, next) => {
 
     await connection.commit();
 
-    const newAccess = generateAccessToken({ userId, email: payload.email });
+    const newAccessToken = generateAccessToken({ userId, email: payload.email });
     res.cookie("refreshToken", newRefreshToken, refreshCookieOptions);
-    return res.json({ accessToken: newAccess });
+    return res.json({ accessToken: newAccessToken });
   } catch (err) {
     if (connection) {
       try {
         await connection.rollback();
       } catch (_) {
-        // ignore rollback errors
+        // ignore
       }
     }
     return next(err);
@@ -174,12 +160,9 @@ router.post("/refresh", authLimiter, async (req, res, next) => {
 router.post("/logout", authLimiter, async (req, res, next) => {
   try {
     const refreshToken = req.cookies?.refreshToken;
-    if (!refreshToken) {
-      return res.status(400).json({ message: "Refresh token obrigatorio" });
-    }
+    if (!refreshToken) return res.status(400).json({ message: "Missing refresh token" });
 
     const refreshTokenHash = hashRefreshToken(refreshToken);
-
     try {
       const payload = verifyRefreshToken(refreshToken);
       if (payload?.userId && payload?.sid) {
@@ -193,7 +176,7 @@ router.post("/logout", authLimiter, async (req, res, next) => {
           [refreshTokenHash]
         );
       }
-    } catch (err) {
+    } catch (_) {
       await pool.query(
         "UPDATE refresh_tokens SET revoked = 1, revoked_at = NOW() WHERE token_hash = ?",
         [refreshTokenHash]
@@ -201,30 +184,23 @@ router.post("/logout", authLimiter, async (req, res, next) => {
     }
 
     res.clearCookie("refreshToken", { path: refreshCookieOptions.path });
-    res.status(204).send();
+    return res.status(204).send();
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
-router.get("/health", (req, res) => {
-  res.json({ status: "ok" });
-});
-
-// Protected endpoint example
 router.get("/me", authMiddleware, async (req, res, next) => {
   try {
-    const [rows] = await pool.query(
-      "SELECT id, name, email FROM users WHERE id = ? LIMIT 1",
-      [req.user.id]
-    );
-
-    if (!rows.length) return res.status(404).json({ message: "Usuário não encontrado" });
-
-    res.json({ user: rows[0] });
+    const [rows] = await pool.query("SELECT id, name, email FROM users WHERE id = ? LIMIT 1", [
+      req.user.id,
+    ]);
+    if (!rows.length) return res.status(404).json({ message: "User not found" });
+    return res.json({ user: rows[0] });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
 export default router;
+
