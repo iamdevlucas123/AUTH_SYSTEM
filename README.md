@@ -1,8 +1,8 @@
-# AUTH_SYSTEM — Auth API (JWT + Refresh Token + MySQL)
+﻿# AUTH_SYSTEM - Auth API (JWT + Refresh Token + MySQL)
 
-API REST em Node.js/Express para autenticação com:
+API REST em Node.js/Express para autenticacao com:
 - Access Token (JWT) via `Authorization: Bearer ...`
-- Refresh Token em cookie HttpOnly, com hash persistido no MySQL (revogação + rotação)
+- Refresh Token em cookie HttpOnly, com hash persistido no MySQL (revogacao + rotacao)
 
 ## Stack
 - Node.js (ESM) + Express
@@ -16,10 +16,10 @@ API REST em Node.js/Express para autenticação com:
 - Docker + Docker Compose
 
 ## Como rodar (dev)
-1) Instale dependências:
+1) Instale dependencias:
 - `npm install`
 
-2) Configure variáveis:
+2) Configure variaveis:
 - Copie `./.env.example` para `./.env` e ajuste.
 
 3) Suba o MySQL:
@@ -28,30 +28,37 @@ API REST em Node.js/Express para autenticação com:
 4) Rode a API:
 - `npm start`
 
-## Migrations
+## Migrations e MySQL do zero
 As migrations ficam em `backend/migrations`.
 
-O `docker-compose.yml` monta `./backend/migrations` em `/docker-entrypoint-initdb.d` e o MySQL executa **apenas na primeira inicialização do volume**.
+O `docker-compose.yml` monta `./backend/migrations` em `/docker-entrypoint-initdb.d` e o MySQL executa **apenas na primeira inicializacao do volume**.
 
-Se você já tinha o volume `mysql_data` criado:
+Se voce ja tinha o volume `mysql_data` criado:
 - reset (apaga dados): `docker compose down -v` e depois `docker compose up -d`
 - ou rode o SQL manualmente (PowerShell):
   - `Get-Content -Raw backend\migrations\001_init.sql | docker exec -i mysql sh -lc "mysql -u<DB_USER> -p'<DB_PASSWORD>' <DB_NAME>"`
 
-## Variáveis de ambiente
+## Decisoes de seguranca
+- Cookie HttpOnly para refresh token (mitiga XSS); `secure` apenas em producao e `sameSite=lax`.
+- Rotacao de refresh token no `/refresh` com novo `jti` a cada uso.
+- Refresh tokens sao armazenados com hash no MySQL e revogados no logout ou quando rotacionados.
+- Rate limit nas rotas de autenticacao (10 req/15 min) via `express-rate-limit`.
+- CORS com allowlist via `CORS_ORIGINS` em producao e `credentials: true`.
+
+## Variaveis de ambiente
 Arquivo: `backend/config/env.js`.
 
-- `PORT` (padrão `3001`)
+- `PORT` (padrao `3001`)
 - `NODE_ENV` (`development` | `production`)
-- `CORS_ORIGINS` (em produção é obrigatório; lista separada por vírgula)
+- `CORS_ORIGINS` (em producao e obrigatorio; lista separada por virgula)
 
 Banco:
 - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`
 
 JWT:
 - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
-- `JWT_ACCESS_EXPIRES_IN` (padrão `15m`)
-- `JWT_REFRESH_EXPIRES_IN` (padrão `7d`)
+- `JWT_ACCESS_EXPIRES_IN` (padrao `15m`)
+- `JWT_REFRESH_EXPIRES_IN` (padrao `7d`)
 
 Docker MySQL (init):
 - `MYSQL_ROOT_PASSWORD`
@@ -88,4 +95,3 @@ Me:
 
 ## Testes
 - `npm test`
-
